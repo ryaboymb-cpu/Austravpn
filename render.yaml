@@ -1,0 +1,32 @@
+# Render blueprint. You can also configure the service manually in the dashboard.
+# Use an always-on instance: the free tier sleeps on inactivity, which pauses
+# the bot's long polling.
+services:
+  - type: web
+    name: austra-vpn-bot
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: BRAND_NAME
+        value: Austra
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: REMNAWAVE_BASE_URL
+        sync: false
+      - key: REMNAWAVE_TOKEN
+        sync: false
+      - key: REMNAWAVE_SQUAD_UUID
+        sync: false
+      - key: CRYPTO_PAY_TOKEN
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
