@@ -21,40 +21,42 @@ class SubscriptionService {
     return new Date(base + days * DAY_MS);
   }
 
-  // Достаём ссылку-подписку из объекта юзера (на любой случай по названию поля).
-  #extractSubUrl(panelUser) {
-    if (!panelUser) return null;
-    const direct = panelUser.subscriptionUrl || panelUser.subscription_url;
+  #extractSubUrl(u) {
+    if (!u) return null;
+    const direct = u.subscriptionUrl || u.subscription_url || u.happLink || u.subscription;
     if (direct) return direct;
     const subBase = (process.env.SUB_PUBLIC_URL || '').replace(/\/+$/, '');
-    const shortId = panelUser.shortUuid || panelUser.subscriptionUuid || null;
+    const shortId = u.shortUuid || u.subscriptionUuid || u.shortId || null;
     return subBase && shortId ? `${subBase}/${shortId}` : null;
   }
 
   async #provision(telegramId, days) {
-    let panelUser = await panelService.getUserByTelegramId(telegramId);
+    const existing = await panelService.getUserByTelegramId(telegramId);
+    let resp;
     let newExpiry;
 
-    if (panelUser?.uuid) {
-      newExpiry = this.#computeNewExpiry(panelUser.expireAt, days);
-      await panelService.updateUser({ uuid: panelUser.uuid, expireAt: newExpiry, status: 'ACTIVE' });
+    if (existing?.uuid) {
+      newExpiry = this.#computeNewExpiry(existing.expireAt, days);
+      resp = await panelService.updateUser({ uuid: existing.uuid, expireAt: newExpiry, status: 'ACTIVE' });
     } else {
       newExpiry = this.#computeNewExpiry(null, days);
-      await panelService.createUser({ telegramId, expireAt: newExpiry });
+      resp = await panelService.createUser({ telegramId, expireAt: newExpiry });
     }
 
-    // Перечитываем юзера целиком — так ссылка-подписка точно будет в ответе.
-    const fresh = (await panelService.getUserByTelegramId(telegramId)) || panelUser || {};
-    const subscriptionUrl = this.#extractSubUrl(fresh);
+    // Берём самый полный объект (ответ API в приоритете) и логируем его поля.
+    const u = (resp && resp.uuid) ? resp : (existing && existing.uuid ? existing : (resp || {}));
+    logger.info(`Panel fields for ${telegramId}: ${Object.keys(u).join(',') || 'EMPTY'}`);
+
+    const subscriptionUrl = this.#extractSubUrl(u);
     if (!subscriptionUrl) {
-      logger.warn(`No subscriptionUrl for ${telegramId}. Keys: ${Object.keys(fresh).join(', ')}`);
+      logger.warn(`No subscriptionUrl for ${telegramId}. SUB_PUBLIC_URL set: ${Boolean(process.env.SUB_PUBLIC_URL)}`);
     }
 
     return {
-      panelUuid: fresh.uuid,
-      username: fresh.username,
+      panelUuid: u.uuid,
+      username: u.username,
       subscriptionUrl,
-      expireAt: fresh.expireAt ? new Date(fresh.expireAt) : newExpiry,
+      expireAt: u.expireAt ? new Date(u.expireAt) : newExpiry,
     };
   }
 
